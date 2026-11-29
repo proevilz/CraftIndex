@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: CraftIndex
+## Notes: Compact slot and recipe index for the professions window.
+## Author: proevilz
+## Version: 0.1.0
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## SavedVariablesPerCharacter: CraftIndexDB
+
+Index.lua
+Window.lua
