@@ -10,7 +10,7 @@ local slots = {
 function Index.Build(root)
     local groups, byKey, recipes, seen = {}, {}, {}, {}
     local function visit(node, category)
-        for _, child in ipairs(child:GetNodes() or {}) do
+        for _, child in ipairs(node.GetNodes and node:GetNodes() or node.nodes or {}) do
             local data = child.GetData and child:GetData() or child.data or {}
             local cat = data.categoryInfo or category
             local info = data.recipeInfo
