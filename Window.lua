@@ -4,6 +4,7 @@ local page, list, box, panel, state, groups, recipes, categoryPane, recipePane, 
 local profession, searching, queued, restore, searchOffset
 local refresh, schedule
 local hookedProfitList
+local canvas
 
 local function texture(parent, layer, r, g, b, a)
     local t = parent:CreateTexture(nil, layer)
@@ -12,8 +13,42 @@ local function texture(parent, layer, r, g, b, a)
     return t
 end
 
+local function skin(parent, name, layer)
+    local t = parent:CreateTexture(nil, layer or "BACKGROUND")
+    t:SetTexture("Interface\\AddOns\\CraftIndex\\Media\\" .. name)
+    t:SetAllPoints()
+    return t
+end
+
+-- Cells in the slot artwork, ordered left to right in four columns.
+local slotArt = {
+    fav = 0, all = 1, Boots = 2, Bracer = 3, Bracers = 3, Chest = 4,
+    Cloak = 5, Glove = 6, Gloves = 6, Neck = 7, Amulet = 7,
+    Weapon = 8, ["Two-Handed"] = 9,
+}
+
+local function setSlotIcon(texture, entry)
+    local cell = slotArt[entry.key] or slotArt[entry.label]
+    if cell then
+        texture:SetTexture("Interface\\AddOns\\CraftIndex\\Media\\Slots")
+        local column, line = cell % 4, math.floor(cell / 4)
+        texture:SetTexCoord(column / 4, (column + 1) / 4, line / 4, (line + 1) / 4)
+    else
+        local icon = entry.icon or "INV_Scroll_03"
+        if type(icon) == "string" and not icon:find("\\", 1, true) then
+            icon = "Interface\\Icons\\" .. icon
+        end
+        texture:SetTexture(icon)
+        texture:SetTexCoord(.08, .92, .08, .92)
+    end
+end
+
 local function label(parent)
     local s = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    s:SetFont("Interface\\AddOns\\CraftIndex\\Media\\Lato-Regular.ttf", 12, "")
+    s:SetTextColor(.96, .94, .90)
+    s:SetShadowColor(0, 0, 0, .75)
+    s:SetShadowOffset(1, -1)
     s:SetJustifyH("LEFT")
     s:SetWordWrap(false)
     return s
@@ -77,23 +112,32 @@ end
 local function newRow(p, i)
     local row = CreateFrame("Button", nil, p)
     row:SetPoint("TOPLEFT", 1, -(i-1)*p.step)
-    row:SetPoint("RIGHT", -9, 0)
-    row:SetHeight(p.step)
-    row.selection = texture(row, "BACKGROUND", .75, .47, .07, .32)
+    local side = p == categoryPane
+    row:SetHeight(side and p.step-2 or p.step)
+    if side then
+        skin(row, "Button")
+    else
+        local rule = row:CreateTexture(nil, "BACKGROUND")
+        rule:SetColorTexture(.45,.35,.24,.22)
+        rule:SetHeight(1)
+        rule:SetPoint("BOTTOMLEFT", 2,0)
+        rule:SetPoint("BOTTOMRIGHT", -2,0)
+    end
+    row.selection = skin(row, side and "Selected" or "RecipeSelected", "BORDER")
     row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     row.name = label(row)
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(13, 13)
-    row.icon:SetPoint("LEFT", 2, 0)
+    row.icon:SetSize(20, 20)
+    row.icon:SetPoint("LEFT", 7, 0)
     row.detail = label(row)
-    row.detail:SetTextColor(.69,.62,.47)
+    row.detail:SetTextColor(.93,.91,.87)
     row.detail:SetPoint("RIGHT", -1, 0)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", click)
     row:SetScript("OnEnter", function(self)
         if not self.entry then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(self.entry.info and self.entry.info.name or self.entry.label)
+        GameTooltip:SetText(self.entry.info and self.entry.info.name or self.entry.fullName or self.entry.label)
         if self.entry.info and self.entry.info.learned then
             GameTooltip:AddLine("Right-click to toggle favorite.", .8,.8,.8)
         end
@@ -113,6 +157,12 @@ local function draw(p)
     p.bar:SetValue(pos)
     p.bar:SetShown(maximum > 0)
     p.syncing = false
+    local inset = maximum > 0 and 6 or 1
+    local showSlots = p == recipePane and (activeKey() == "all" or activeKey() == "fav")
+    local slotWidth = showSlots and math.max(60, math.floor((p:GetWidth()-inset)*.35)) or 0
+    if showSlots and slotHeading then
+        slotHeading:SetPoint("BOTTOMLEFT", p, "TOPRIGHT", -inset-slotWidth-1, 6)
+    end
     local current = page.SchematicForm:GetRecipeInfo()
     for i = 1, math.max(count, #p.rows) do
         local e = i <= count and p.items[pos+i]
@@ -120,18 +170,17 @@ local function draw(p)
         if e then
             if not row then row = newRow(p, i) p.rows[i] = row end
             local side = p == categoryPane
-            local detailWidth = not side and activeKey() == "all" and math.floor(p:GetWidth()*.33) or 0
+            row:SetPoint("RIGHT", -inset, 0)
             row.entry = e
             row.icon:SetShown(side)
             if side then
-                local icon = e.icon or "INV_Scroll_03"
-                row.icon:SetTexture(icon:find("\\",1,true) and icon or "Interface\\Icons\\"..icon)
+                setSlotIcon(row.icon, e)
             end
-            row.name:SetPoint("LEFT", side and 18 or 3, 0)
-            row.name:SetPoint("RIGHT", -detailWidth-2, 0)
+            row.name:SetPoint("LEFT", side and 32 or 11, 0)
+            row.name:SetPoint("RIGHT", side and -6 or -slotWidth-3, 0)
             row.name:SetText(e.label)
-            row.detail:SetWidth(math.max(1,detailWidth))
-            row.detail:SetText(detailWidth > 0 and e.group.label or "")
+            row.detail:SetWidth(math.max(1,slotWidth))
+            row.detail:SetText(slotWidth > 0 and e.group.label or "")
             row.selection:SetShown(side and e.key == activeKey() or
                 (e.info and current and e.info.recipeID == current.recipeID) or false)
             row:Show()
@@ -140,17 +189,17 @@ local function draw(p)
 end
 
 local function makePane(step)
-    local p = CreateFrame("Frame", nil, panel)
+    local p = CreateFrame("Frame", nil, canvas)
     p.step, p.rows = step, {}
     local bar = CreateFrame("Slider", nil, p)
     p.bar = bar
     bar:SetOrientation("VERTICAL")
     bar:SetPoint("TOPRIGHT", -1,-4)
     bar:SetPoint("BOTTOMRIGHT", -1,4)
-    bar:SetWidth(7)
+    bar:SetWidth(4)
     texture(bar, "BACKGROUND", .15,.12,.09,1)
     local thumb = bar:CreateTexture(nil, "ARTWORK")
-    thumb:SetSize(7,16)
+    thumb:SetSize(4,16)
     thumb:SetColorTexture(.55,.42,.21,1)
     bar:SetThumbTexture(thumb)
     bar:SetValueStep(1)
@@ -202,7 +251,7 @@ function refresh()
     end
     categoryPane.items, recipePane.items = groups, visible
     empty:SetShown(#visible == 0)
-    slotHeading:SetShown(key == "all")
+    slotHeading:SetShown(key == "all" or key == "fav")
     panel:Show()
     draw(categoryPane)
     draw(recipePane)
@@ -233,33 +282,55 @@ local function attach()
     panel:SetPoint("BOTTOM", box)
     panel:SetPoint("RIGHT", list.ScrollBar or box, "RIGHT", 0, 0)
     panel:EnableMouse(true)
-    texture(panel, "BACKGROUND", .055,.043,.033,1)
-    categoryPane = makePane(18)
-    categoryPane:SetPoint("TOPLEFT", 2,-17)
+    texture(panel, "BACKGROUND", .046,.033,.021,1)
+    -- The native scroll arrows project past the track. Cover their hit area while
+    -- our index is visible, without changing the scrollbar used by the stock list.
+    canvas = CreateFrame("Frame", nil, panel)
+    if list.ScrollBar then
+        local cover = CreateFrame("Frame", nil, panel)
+        cover:SetPoint("TOPLEFT", list.ScrollBar, "TOPLEFT", -4, 0)
+        cover:SetPoint("BOTTOMRIGHT", list.ScrollBar, "BOTTOMRIGHT", 6, 0)
+        cover:SetFrameLevel(math.max(panel:GetFrameLevel(), list.ScrollBar:GetFrameLevel() + 2))
+        cover:EnableMouse(true)
+        texture(cover, "BACKGROUND", .046,.033,.021,1)
+        canvas:SetFrameLevel(cover:GetFrameLevel() + 1)
+    end
+    -- Reference geometry is measured in a 314-wide recipe browser.
+    -- Scale the whole canvas together so font, icon, row and gutter ratios stay consistent.
+    canvas:SetAllPoints(panel)
+    local function fitCanvas()
+        local width = panel:GetWidth()
+        if width > 0 then canvas:SetScale(width / 314) end
+    end
+    fitCanvas()
+    panel:HookScript("OnSizeChanged", fitCanvas)
+    categoryPane = makePane(30)
+    categoryPane:SetPoint("TOPLEFT", 2,-2)
     categoryPane:SetPoint("BOTTOMLEFT", 2,1)
-    categoryPane:SetWidth(75)
-    recipePane = makePane(16)
-    recipePane:SetPoint("TOPLEFT", categoryPane, "TOPRIGHT", 2,0)
+    categoryPane:SetWidth(112)
+    recipePane = makePane(23.5)
+    recipePane:SetPoint("TOPLEFT", categoryPane, "TOPRIGHT", 5,-26)
     recipePane:SetPoint("BOTTOMRIGHT", -1,1)
+    skin(categoryPane, "Panel")
+    skin(recipePane, "Panel")
+    local header = canvas:CreateTexture(nil, "BACKGROUND", nil, 1)
+    header:SetTexture("Interface\\AddOns\\CraftIndex\\Media\\Header")
+    header:SetPoint("BOTTOMLEFT", recipePane,"TOPLEFT")
+    header:SetPoint("BOTTOMRIGHT", recipePane,"TOPRIGHT")
+    header:SetHeight(26)
     local function heading(p, title)
-        local s = label(panel)
+        local s = label(canvas)
         s:SetTextColor(1,.82,.34)
-        s:SetPoint("BOTTOMLEFT", p,"TOPLEFT",3,2)
+        s:SetPoint("BOTTOMLEFT", p,"TOPLEFT",12,6)
         s:SetText(title)
         return s
     end
-    heading(categoryPane, "Category")
     heading(recipePane, "Recipe")
     slotHeading = heading(recipePane, "Slot")
     slotHeading:ClearAllPoints()
-    slotHeading:SetPoint("BOTTOMRIGHT", recipePane, "TOPRIGHT", -12,2)
     empty = label(recipePane)
     empty:SetPoint("TOPLEFT", 3,-5)
     empty:SetText("No recipes")
-    categoryPane:SetWidth(math.max(63, math.min(90, panel:GetWidth()*.30)))
-    panel:HookScript("OnSizeChanged", function(self)
-        categoryPane:SetWidth(math.max(63, math.min(90, self:GetWidth()*.30)))
-    end)
     hooksecurefunc(box, "SetDataProvider", schedule)
     hooksecurefunc(page.SchematicForm, "Init", function() if panel:IsVisible() then draw(recipePane) end end)
     if list.SearchBox then list.SearchBox:HookScript("OnTextChanged", schedule) end

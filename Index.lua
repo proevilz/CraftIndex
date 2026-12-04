@@ -4,8 +4,14 @@ local slots = {
     Boots = "INV_Boots_01", Bracer = "INV_Bracer_07", Bracers = "INV_Bracer_07",
     Chest = "INV_Chest_Chain", Cloak = "INV_Misc_Cape_18", Gloves = "INV_Gauntlets_04",
     Neck = "INV_Jewelry_Necklace_01", Shield = "INV_Shield_04",
+    Glove = "INV_Gauntlets_04",
+    Camping = "Spell_Fire_Fire", Reagents = "INV_Enchant_DustStrange",
+    Rods = "INV_Staff_Goldfeathered_01", Oils = "INV_Potion_105", Wands = "INV_Wand_01",
     Weapon = "INV_Sword_04", ["Two-Handed"] = "INV_Axe_09",
 }
+
+local shortLabels = { Amulet = "Neck", ["Runed Enchanting Rods"] = "Rods", ["Runed Enchanting Rod"] = "Rods",
+    ["Wizard Oils"] = "Oils", ["Wizard Oil"] = "Oils", ["Two-Handed Weapons"] = "Two-Handed", ["Two-Handed Weapon Enchant"] = "Two-Handed" }
 
 function Index.Build(root)
     local groups, byKey, recipes, seen = {}, {}, {}, {}
@@ -22,7 +28,8 @@ function Index.Build(root)
                     local group = byKey[key]
                     if not group then
                         local label = name:gsub(" Enchants$", ""):gsub("^Two%-Handed Weapon$", "Two-Handed")
-                        group = {key = key, label = label, icon = slots[label]}
+                        label = shortLabels[label] or label
+                        group = {key = key, label = label, fullName = name:gsub("^Amulet%f[%A]", "Neck"), icon = slots[label] or info.icon}
                         byKey[key] = group
                         groups[#groups + 1] = group
                     end
@@ -41,6 +48,6 @@ function Index.Build(root)
         return a.label < b.label
     end)
     table.insert(groups, 1, {key = "all", label = "All Recipes", icon = "INV_Misc_Book_09"})
-    table.insert(groups, 1, {key = "fav", label = "Favorites", icon = "Interface\\COMMON\\ReputationStar"})
+    table.insert(groups, 1, {key = "fav", label = "Favorites", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"})
     return groups, recipes
 end
